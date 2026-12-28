@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Web2APK - Converter</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ font-family:Arial,sans-serif;
+ background:#090d18;
+ color:white;
+ min-height:100vh;
+ padding:25px 16px;
+}
+main{max-width:600px;margin:35px auto}
+header{text-align:center;margin-bottom:30px}
+.logo{font-size:42px}
+h1{font-size:34px;margin:10px}
+header p{color:#9ca9bd}
+.panel{
+ background:#141d2e;
+ border:1px solid #29364c;
+ border-radius:18px;
+ padding:24px;
+}
+label{display:block;margin:18px 0 9px;font-weight:bold}
+input{
+ width:100%;padding:14px;border-radius:10px;
+ border:1px solid #35435b;background:#0c1423;
+ color:white;
+}
+.upload{
+ border:2px dashed #536783;
+ border-radius:14px;
+ padding:30px 15px;
+ text-align:center;
+ cursor:pointer;
+}
+.upload input{display:none}
+button{
+ width:100%;padding:16px;margin-top:22px;
+ border:0;border-radius:12px;
+ background:#6575ff;color:white;
+ font-size:17px;font-weight:bold;
+ cursor:pointer;
+}
+button:disabled{opacity:.5;cursor:not-allowed}
+#status{margin-top:20px;text-align:center;color:#b7c5dc}
+#iconPreview{max-width:80px;max-height:80px;display:none;margin:15px auto}
+footer{text-align:center;color:#77859c;margin-top:25px;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="logo">📦</div>
+<h1>Web2APK</h1>
+<p>Turn your web projects into Android apps.</p>
+</header>
+
+<section class="panel">
+<h2>Create your APK</h2>
+
+<label>Upload your project ZIP</label>
+<label class="upload" for="zip">
+<div style="font-size:35px">☁️</div>
+<strong>Choose ZIP file</strong>
+<p id="fileName">Select a web project from your device</p>
+<input type="file" id="zip" accept=".zip,application/zip">
+</label>
+
+<label>Application name</label>
+<input id="appName" type="text" placeholder="My Awesome App" maxlength="40">
+
+<label>Application icon (optional)</label>
+<input id="appIcon" type="file" accept="image/png,image/jpeg,image/webp">
+<img id="iconPreview" alt="App icon preview">
+
+<button id="convert" disabled>Build APK</button>
+<div id="status">Choose a ZIP file to get started.</div>
+</section>
+
+<footer>Web2APK • Powered by GitHub Actions</footer>
+</main>
+
+<script>
+const zip=document.getElementById('zip');
+const name=document.getElementById('fileName');
+const button=document.getElementById('convert');
+const status=document.getElementById('status');
+
+zip.addEventListener('change',()=>{
+ const file=zip.files[0];
+ name.textContent=file?file.name:'Select a web project from your device';
+ button.disabled=!file;
+ status.textContent=file?'ZIP selected. Backend connection is the next step.':'Choose a ZIP file to get started.';
+});
+
+document.getElementById('appIcon').addEventListener('change',e=>{
+ const file=e.target.files[0];
+ if(file){
+  const preview=document.getElementById('iconPreview');
+  preview.src=URL.createObjectURL(file);
+  preview.style.display='block';
+ }
+});
+
+button.addEventListener('click',()=>{
+ status.textContent='The upload and GitHub build connection has not been added yet.';
+});
+</script>
+</body>
+</html>
