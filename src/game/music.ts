@@ -8,6 +8,7 @@ let stepDur = 0.2;
 let melody: number[] = [];
 let bassLine: number[] = [];
 let root = 110;
+let fortress = false;
 let master: GainNode | null = null;
 
 function rng(seed: number) {
@@ -34,6 +35,9 @@ function note(c: AudioContext, freq: number, t: number, dur: number, type: Oscil
 function playStep(c: AudioContext, i: number, t: number) {
   const m = melody[i % melody.length];
   if (m >= 0) note(c, root * 4 * 2 ** (m / 12), t, stepDur * 0.9, 'square', 0.03);
+  if (fortress && i % 2 === 1) {
+    note(c, root * (i % 4 === 1 ? 2 : 3), t, stepDur * .9, 'triangle', .044);
+  }
   if (i % 4 === 0) {
     const b = bassLine[(i >> 2) % bassLine.length];
     note(c, root * 2 ** (b / 12), t, stepDur * 3.5, 'triangle', 0.07);
@@ -59,7 +63,7 @@ export function stopMusic() {
   master = null;
 }
 
-export function startMusic(seed: number, bpm: number) {
+export function startMusic(seed: number, bpm: number, castle = false) {
   const c = audio();
   if (!c) return;
   stopMusic();
@@ -67,13 +71,14 @@ export function startMusic(seed: number, bpm: number) {
   master.gain.value = 0.5;
   master.connect(output(c));
   const rnd = rng(seed);
-  const scale = [0, 2, 4, 7, 9];
+  fortress = castle;
+  const scale = castle ? [0, 2, 3, 7, 8] : [0, 2, 4, 7, 9];
   melody = Array.from({ length: 32 }, () =>
     rnd() < 0.3 ? -1 : scale[Math.floor(rnd() * 5)] + (rnd() < 0.25 ? 12 : 0)
   );
-  const bassNotes = [0, 0, 5, 7, 9, 7, 5, 3];
+  const bassNotes = castle ? [0, 0, 0, 7, 8, 5, 3, 0] : [0, 0, 5, 7, 9, 7, 5, 3];
   bassLine = Array.from({ length: 8 }, () => bassNotes[Math.floor(rnd() * bassNotes.length)]);
-  root = 110 * 2 ** (Math.floor(rnd() * 5) / 12);
+  root = (castle ? 82 : 110) * 2 ** (Math.floor(rnd() * 5) / 12);
   stepDur = 60 / bpm / 2;
   step = 0;
   nextTime = c.currentTime + 0.1;

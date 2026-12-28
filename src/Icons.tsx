@@ -1,4 +1,9 @@
 const shapes = {
+  castle: <path fillRule="evenodd" d="M10 1.3h4l.4 2.5L21 6h-7v2.1h-4V1.3ZM1 5h2v2.5h2V5h2v2.5h2v3h6v-3h2V5h2v2.5h2V5h2v6h-1.3v9H23v2H14v-5a2 2 0 0 0-4 0v5H1v-2h1.3v-9H1zm3.5 7v3H6v-3zm13.5 0v3h1.5v-3z" />,
+  check: <path d="m4 12 5 5L20 6" fill="none" stroke="currentColor" strokeWidth="4.5" />,
+  crown: <path d="M2 6.3c-.8-.8-2-.2-1.7.9l2.7 11h18l2.7-11c.3-1.1-.8-1.7-1.7-.9L17.1 10 13 3a1.16 1.16 0 0 0-2 0l-4.1 7L2 6.3ZM3 20h18v2.2H3z" />,
+  star: <path d="M11 2q1-2 2 0l2.8 5.8 6.6 1q2.2.3.5 2L18 15.3l1.1 6.3q.4 1.8-1.4 1L12 19.3l-5.7 3.3q-1.8.8-1.4-1L6 15.3l-4.9-4.5q-1.7-1.7.5-2l6.6-1Z" />,
+  map: <path d="M1 5 7.4 2.4v16.9L1 22zm8-2.6 6 2.3v16.9l-6-2.3zm7.6 2.3L23 2.1V19l-6.4 2.6z" />,
   play: <path d="M7.6 3.1c-1.6-1-3.6-.1-3.6 2v13.8c0 2.1 2 3 3.6 2l12.1-7c1.8-1 1.8-2.8 0-3.8z" />,
   pause: <path d="M4 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm10 0a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z" />,
   sound: <>

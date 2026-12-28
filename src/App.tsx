@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { GameEngine, type HudData } from './game/engine'
+import { GameEngine, type HudData, type StageStart } from './game/engine'
 import type { TouchName } from './game/input'
 import { setSound, sfx } from './game/sfx'
+import { stages, worlds } from './game/worlds'
 import { Icon, type IconName } from './Icons'
+import { WorldSelect } from './WorldSelect'
+import './worlds.css'
 import pip from './art/hero.webp'
+import castle from './art/sky-castle.webp'
+import keeper from './art/keeper.webp'
 import sky from './art/skylands.webp'
 import wordmark from './art/wordmark.webp'
 import coin from './art/star.webp'
@@ -20,6 +25,26 @@ function saveSetting(key: string, value: string) {
 }
 
 type Command = { icon: IconName; label: string; onClick: () => void }
+
+interface Progress {
+  cleared: number[]
+  resume: StageStart | null
+}
+
+function readProgress(): Progress {
+  const empty: Progress = { cleared: [], resume: null }
+  try {
+    const stored = readSetting('skyhop-progress')
+    if (!stored) return empty
+    const saved = JSON.parse(stored) as Progress
+    if (!Array.isArray(saved?.cleared)) return empty
+    const cleared = stages.map(s => s.index).filter(i => saved.cleared.includes(i))
+    const next = saved.resume
+    const valid = next && Number.isInteger(next.index) && stages[next.index] && Number.isSafeInteger(next.score) && next.score >= 0 &&
+      [1, 2, 3].includes(next.lives) && typeof next.big === 'boolean'
+    return { cleared, resume: valid ? next : null }
+  } catch { return empty }
+}
 
 function RoundButton({ icon, label, onClick }: Command) {
   return (
@@ -38,7 +63,9 @@ function Action({ icon, label, onClick, primary = false }: Command & { primary?:
   )
 }
 
-function TitleScreen({ start, guide, best }: { start: () => void; guide: () => void; best: number }) {
+function TitleScreen({ start, guide, select, best, resume }: {
+  start: () => void; guide: () => void; select: () => void; best: number; resume: boolean
+}) {
   return (
     <section className="title-screen absolute inset-0 overflow-hidden" aria-label="Main menu" onPointerMove={e => {
       if (e.pointerType !== 'mouse') return
@@ -46,6 +73,7 @@ function TitleScreen({ start, guide, best }: { start: () => void; guide: () => v
       e.currentTarget.style.setProperty('--my', `${e.clientY / window.innerHeight - .5}`)
     }}>
       <img className="skylands" src={sky} alt="" fetchPriority="high" />
+      <div className="sky-castle" aria-hidden="true"><img src={castle} alt="" /></div>
       <div className="flight" aria-hidden="true">
         <div className="landing" />
         <img src={pip} className="pilot" alt="" fetchPriority="high" />
@@ -56,8 +84,9 @@ function TitleScreen({ start, guide, best }: { start: () => void; guide: () => v
       </div>
       <div className="title-menu flex flex-col items-center">
         <h1><img className="logo" src={wordmark} alt="Skyhop" fetchPriority="high" /></h1>
-        <div className="actions">
-          <Action primary label="Play" icon="play" onClick={start} />
+        <div className={`actions${resume ? ' returning' : ''}`}>
+          <Action primary label={resume ? 'Continue' : 'Play'} icon="play" onClick={start} />
+          <Action label="World Select" icon="castle" onClick={select} />
           <Action label="How to Play" icon="pad" onClick={guide} />
         </div>
       </div>
@@ -89,7 +118,7 @@ function Guide({ close, start }: { close: () => void; start: () => void }) {
   return (
     <Dialog title="How to Play" dismiss={close}>
       <div className="close"><RoundButton icon="close" label="Close" onClick={close} /></div>
-      <p>Grab coins and reach each flag before time runs out.</p>
+      <p>Race to three flags, then take on the castle in each of the eight worlds.</p>
       <div className="guide-content">
         <div className="instructions">
           <div>Move <span><kbd><Icon name="left" /></kbd> <kbd><Icon name="right" /></kbd><span className="keys"> or <kbd>A</kbd> <kbd>D</kbd></span></span></div>
@@ -99,8 +128,9 @@ function Guide({ close, start }: { close: () => void; start: () => void }) {
         </div>
         <ul className="tips" style={{ '--frames': `url("${poses}")` } as CSSProperties}>
           <li>Hold jump to go higher. Jump again in midair to double-jump.</li>
-          <li>Stomp Gloops. Dodge spikes and flying Wisps.</li>
+          <li>Stomp Gloops. Dodge spikes, fireballs and flying Wisps.</li>
           <li>Hit blocks from below. Green ones make Pip grow.</li>
+          <li className="keeper-tip"><img src={keeper} alt="" />Stomp the keeper's crown to open the castle gate.</li>
         </ul>
       </div>
       <Action primary icon="play" label="Play" onClick={start} />
@@ -132,6 +162,7 @@ function TouchPad({ onChange }: { onChange: (key: TouchName, down: boolean) => v
 }
 
 function Hud({ hud }: { hud: HudData }) {
+  const stage = stages[hud.index]
   return (
     <div className="hud pointer-events-none absolute inset-0">
       <div className="game-stats">
@@ -144,9 +175,9 @@ function Hud({ hud }: { hud: HudData }) {
         <div className="coin-count"><img src={coin} alt="Coins" />{hud.coins}<small>/{hud.totalCoins}</small></div>
       </div>
       <div className="level">
-        <div>World {hud.level}/{hud.levelCount}<span> &middot; {hud.levelName}</span></div>
-        <div className="track" role="progressbar" aria-label="World progress" aria-valuenow={Math.round(hud.progress * 100)}>
-          <span style={{ width: `${hud.progress * 100}%` }} /><Icon name="flag" />
+        <div>World {stage.id}<span> &middot; {stage.name}</span></div>
+        <div className="track" role="progressbar" aria-label="Stage progress" aria-valuenow={Math.round(hud.progress * 100)}>
+          <span style={{ width: `${hud.progress * 100}%` }} /><Icon name={stage.castle ? 'castle' : 'flag'} />
         </div>
       </div>
       <div className={`clock ${hud.time <= 15 ? 'urgent' : ''}`}><Icon name="timer" />{Math.floor(hud.time / 60)}:{String(hud.time % 60).padStart(2, '0')}</div>
@@ -160,6 +191,8 @@ export default function App() {
   const engine = useRef<GameEngine | null>(null)
   const [hud, setHud] = useState<HudData | null>(null)
   const [guide, setGuide] = useState(false)
+  const [map, setMap] = useState(false)
+  const [progress, setProgress] = useState(readProgress)
   const [best, setBest] = useState(() => Number(readSetting('skyhop-best')) || 0)
   const [sound, setAudio] = useState(() => readSetting('skyhop-audio') !== 'off')
   const [fullscreen, setFullscreen] = useState(false)
@@ -167,6 +200,7 @@ export default function App() {
   const state = hud?.state ?? 'ready'
   const title = state === 'ready'
   const playing = state === 'playing'
+  const stage = hud && stages[hud.index]
 
   useEffect(() => {
     const onFullscreen = () => setFullscreen(!!document.fullscreenElement)
@@ -190,25 +224,47 @@ export default function App() {
     }
   }, [hud, best])
 
-  function start() {
+  useEffect(() => {
+    if (hud?.state !== 'levelclear') return
+    setProgress(previous => {
+      const cleared = previous.cleared.includes(hud.index) ? previous.cleared : [...previous.cleared, hud.index]
+      return { cleared, resume: hud.next }
+    })
+  }, [hud?.state, hud?.index, hud?.next])
+
+  useEffect(() => {
+    saveSetting('skyhop-progress', JSON.stringify(progress))
+  }, [progress])
+
+  function play(entry: Partial<StageStart>) {
     setGuide(false)
+    setMap(false)
     engine.current ??= new GameEngine(mount.current!, setHud)
-    engine.current.startCampaign()
+    engine.current.startCampaign(entry)
   }
 
+  function openMap() {
+    if (!title) engine.current?.quitToMenu()
+    sfx.unlock()
+    sfx.select()
+    setMap(true)
+  }
+
+  const start = () => play(progress.resume ?? { index: 0 })
   const pause = () => engine.current?.togglePause()
   const quit = () => engine.current?.quitToMenu()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || guide) return
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || guide || map) return
       if ((e.code === 'KeyP' || e.code === 'Escape') && (playing || state === 'paused')) {
         e.preventDefault()
         pause()
       }
       if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement) && (title || state === 'gameover' || state === 'won')) {
         e.preventDefault()
-        start()
+        if (state === 'gameover') engine.current?.retry()
+        else start()
       }
     }
     const onVisibility = () => { if (document.hidden && playing) pause() }
@@ -218,7 +274,7 @@ export default function App() {
       window.removeEventListener('keydown', onKey)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [state, guide, title, playing])
+  }, [state, guide, title, playing, map, progress.resume])
 
   const audioButton = <RoundButton label={sound ? 'Mute sound' : 'Enable sound'} icon={sound ? 'sound' : 'silent'} onClick={() => {
     setAudio(!sound)
@@ -231,7 +287,9 @@ export default function App() {
   return (
     <main className="game fixed inset-0 touch-none select-none overflow-hidden">
       <div ref={mount} className="absolute inset-0" aria-hidden="true" />
-      {title && <TitleScreen best={best} start={start} guide={() => { sfx.unlock(); sfx.select(); setGuide(true) }} />}
+      {title && !map && <TitleScreen best={best} start={start} resume={!!progress.resume} select={openMap}
+        guide={() => { sfx.unlock(); sfx.select(); setGuide(true) }} />}
+      {title && map && <WorldSelect onBack={() => setMap(false)} play={index => play({ index })} cleared={progress.cleared} />}
       {hud && !title && <Hud hud={hud} />}
       {(title || playing) && (
         <div className={`tools ${title ? '' : 'in-game'}`}>
@@ -249,28 +307,36 @@ export default function App() {
       )}
       {playing && <TouchPad onChange={(key, down) => engine.current?.input.setTouch(key, down)} />}
       {guide && <Guide start={start} close={() => setGuide(false)} />}
-      {hud && state === 'paused' && (
+      {hud && stage && state === 'paused' && (
         <Dialog title="Paused" dismiss={pause}>
           <div className="close">{audioButton}</div>
-          <p>World {hud.level} &middot; {hud.levelName}</p>
+          <p>World {stage.id} &middot; {stage.name}</p>
           <div className="result">{hud.score.toLocaleString()} points</div>
           <Action primary label="Resume" icon="play" onClick={pause} />
+          <Action label="World Select" icon="map" onClick={openMap} />
           <Action label="Main Menu" icon="home" onClick={quit} />
         </Dialog>
       )}
-      {hud && state === 'levelclear' && (
-        <Dialog title={`World ${hud.level} clear!`}>
+      {hud && stage && state === 'levelclear' && (
+        <Dialog title={stage.castle ? `World ${stage.world} clear!` : `Stage ${stage.id} clear!`}>
+          {stage.castle && <div className="castle-clear"><Icon name="crown" /> {stage.name}</div>}
           <p>Time bonus +{hud.bonus.toLocaleString()}</p>
           <div className="result">{hud.score.toLocaleString()} points</div>
-          <div className="next-world" />
+          {hud.next && <p>Next: {stages[hud.next.index].id} &middot; {stages[hud.next.index].name}</p>}
+          <Action primary label={hud.next ? 'Next' : 'Finish'} icon="play" onClick={() => engine.current?.nextStage()} />
+          <div className="next-world" aria-hidden="true" />
         </Dialog>
       )}
-      {hud && (state === 'gameover' || state === 'won') && (
-        <Dialog title={state === 'won' ? 'Summit reached!' : 'Game Over'}>
-          <p>{state === 'won' ? 'You cleared all five worlds!' : `World ${hud.level} \u00b7 ${hud.levelName}`}</p>
+      {hud && stage && (state === 'gameover' || state === 'won') && (
+        <Dialog title={state === 'won' ? 'Castle conquered!' : 'Game Over'}>
+          <p>{state === 'won'
+            ? progress.cleared.length === stages.length ? `You cleared all ${worlds.length} worlds!` : 'You beat the final keeper!'
+            : `World ${stage.id} \u00b7 ${stage.name}`}</p>
           <div className="result">{hud.score.toLocaleString()} points</div>
           <p>Best: {best.toLocaleString()}</p>
-          <Action primary label={state === 'won' ? 'Play again' : 'Retry'} icon="retry" onClick={start} />
+          <Action primary label={state === 'won' ? 'Play again' : 'Retry'} icon="retry"
+            onClick={() => state === 'won' ? play({ index: 0 }) : engine.current?.retry()} />
+          <Action label="World Select" icon="map" onClick={openMap} />
           <Action label="Main Menu" icon="home" onClick={quit} />
         </Dialog>
       )}

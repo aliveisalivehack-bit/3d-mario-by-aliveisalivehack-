@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mulberry32, type LevelDef } from './levels'
-import { terrainImage, skies } from './images'
+import { flowers as plantTypes, terrainImage } from './images'
+import { GATE_TIME } from './fortress'
 import { attach, disposeTree, studioLights } from './models/sculpt'
 import { makePip } from './models/pip'
 import { animateEnemy, makeGloop, makeWisp } from './models/enemies'
@@ -22,7 +23,6 @@ export class Stage implements Painter {
   private ground = new T.Group()
   private shadow = softSpot(0x2c1226, .72)
   private level!: LevelDef
-  private background?: T.Texture
   private islands: T.Object3D[] = []
   private foes: T.Group[] = []
   private coins: T.Group[] = []
@@ -39,26 +39,26 @@ export class Stage implements Painter {
   load(level: LevelDef) {
     this.level = level
     disposeTree(this.ground)
-    this.background?.dispose()
-    this.background = imageMap(skies[level.index])
-    this.scene.background = this.background
-    const turf = imageMap(terrainImage(level.index))
-    turf.wrapS = T.RepeatWrapping
-    turf.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy())
-    const surface = new T.MeshBasicMaterial({ map: turf, alphaTest: .43, vertexColors: true })
-    const flowers = makeFlowers(level.index)
+    let surface: T.MeshBasicMaterial | null = null
+    const flowers = level.castle ? null : makeFlowers(plantTypes[level.world - 1])
+    if (!level.castle) {
+      const turf = imageMap(terrainImage(level.world - 1))
+      turf.wrapS = T.RepeatWrapping
+      turf.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy())
+      surface = new T.MeshBasicMaterial({ map: turf, alphaTest: .43, vertexColors: true })
+    }
     const random = mulberry32(level.decorSeed)
     const spent = makeBlock('spent')
     const movers = new Map<number, T.Group>()
     this.islands = level.platforms.map(platform => {
-      const { x, y, w, block, moveX } = platform
+      const { x, y, w, block, moveX, moveY } = platform
       const root = attach(this.ground, new T.Group(), x, y, 0)
       if (block) {
         root.add(makeBlock(platform.item!), spent.clone())
-      } else if (moveX) {
+      } else if (moveX || moveY) {
         if (!movers.has(w)) movers.set(w, makeMover(w))
         root.add(movers.get(w)!.clone())
-      } else {
+      } else if (surface && flowers) {
         root.add(island(platform, surface))
         for (let dx = -w / 2 + .55; dx < w / 2 - .23; dx += 3.6 + random() * 3.6) {
           const bush = attach(root, flowers.clone(), dx, -.025, -.85)
@@ -95,7 +95,8 @@ export class Stage implements Painter {
     })
     const coin = makeCoin()
     this.coins = level.coins.map(() => attach(this.ground, coin.clone(), 0, 0, 0))
-    this.flags = [...level.checkpoints, level.goal].map((at, i) => {
+    const flags = level.castle ? level.checkpoints : [...level.checkpoints, level.goal]
+    this.flags = flags.map((at, i) => {
       const flag = makeFlag(i === level.checkpoints.length)
       this.ground.add(flag.root)
       place(flag.root, at.x, at.y, -.32)
@@ -108,7 +109,7 @@ export class Stage implements Painter {
   }
 
   draw(f: Frame, view: Viewport, dt: number) {
-    const { x, y, width, height, sky } = view
+    const { x, y, width, height } = view
     const { p, clock, state } = f
     const inside = (cx: number) => Math.abs(cx - x) < width * .5 + 1.6
     const cam = this.camera
@@ -118,8 +119,6 @@ export class Stage implements Painter {
     cam.bottom = -cam.top
     cam.updateProjectionMatrix()
     cam.position.set(x, y + 2, 20)
-    this.background!.repeat.set(sky.width, sky.height)
-    this.background!.offset.set(sky.left, sky.bottom)
 
     let under = -Infinity
     f.plats.forEach((pl, i) => {
@@ -128,6 +127,7 @@ export class Stage implements Painter {
       obj.visible = Math.abs(pl.x - x) < (width + pl.w) / 2 + 1
       if (!obj.visible) return
       obj.position.x = pl.x
+      obj.position.y = pl.top
       if (this.level.platforms[i].block) {
         obj.children[0].visible = !pl.used
         obj.children[1].visible = pl.used
@@ -160,12 +160,14 @@ export class Stage implements Painter {
     })
     const slide = state === 'flagslide' ? 1 - f.stateT / 1.2 : Number(state === 'levelclear' || state === 'won')
     this.flags.forEach((flag, i) => {
-      if (inside(flag.root.position.x)) flag.update(clock, i <= f.activeCp, i === this.flags.length - 1 ? slide : 0)
+      if (inside(flag.root.position.x)) flag.update(clock, i <= f.activeCp, i === this.level.checkpoints.length ? slide : 0)
     })
 
     const dying = state === 'dying' ? 1 - f.stateT / 1.4 : 0
     place(this.model.root, p.x, p.y + .66 * Math.sin(dying * Math.PI), .9)
     this.model.pose(p, clock, dt, f.stride, dying, state === 'flagslide')
+    if (state === 'entering') this.model.root.scale.multiplyScalar(f.stateT / GATE_TIME)
+    if (this.level.castle && (state === 'levelclear' || state === 'won')) this.model.root.visible = false
     while (this.particles.length < f.puffs.length) {
       const particle = attach(this.scene, this.mote.clone(), 0, 0, 0)
       particle.material = this.mote.material.clone()
@@ -184,7 +186,6 @@ export class Stage implements Painter {
 
   dispose() {
     this.model.dispose()
-    this.background?.dispose()
     this.mote.material.map?.dispose()
     this.mote.material.dispose()
     disposeTree(this.scene)

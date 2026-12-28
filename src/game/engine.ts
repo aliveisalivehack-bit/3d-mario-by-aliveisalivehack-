@@ -3,25 +3,29 @@ import { buildLevel, LEVEL_COUNT, mulberry32, type EnemyDef, type LevelDef, type
 import { Input } from './input';
 import { sfx } from './sfx';
 import { pauseMusic, resumeMusic, startMusic, stopMusic } from './music';
+import { fireAt, KEEPER_HEIGHT, LAVA, newKeeper, patrol, STUN_TIME, GATE_TIME, type Keeper } from './fortress';
 
-export type GameState = 'ready' | 'playing' | 'paused' | 'dying' | 'flagslide' | 'levelclear' | 'gameover' | 'won';
+export type GameState = 'ready' | 'playing' | 'paused' | 'dying' | 'flagslide' | 'entering' | 'levelclear' | 'gameover' | 'won';
+
+export interface StageStart {
+  index: number;
+  score: number;
+  lives: number;
+  big: boolean;
+}
 
 export interface HudData {
   state: GameState;
-  level: number;
-  levelCount: number;
-  levelName: string;
-  subtitle: string;
+  index: number;
   score: number;
   lives: number;
   coins: number;
   totalCoins: number;
   time: number;
-  multiplier: number;
   bonus: number;
   progress: number;
   message: string;
-  accent: string;
+  next: StageStart | null;
 }
 
 // Player physics constants
@@ -45,7 +49,7 @@ interface Plat {
   def: PlatformDef;
   x: number;
   dx: number;
-  baseX: number;
+  dy: number;
   w: number;
   h: number;
   top: number;
@@ -85,6 +89,10 @@ export class GameEngine {
   private coins: Coin[] = [];
   private cps: Point[] = [];
   private goalX = 0;
+  private keeper: Keeper | null = null;
+  private battleStarted = false;
+  private startScore = 0;
+  private next: StageStart | null = null;
 
   private state: GameState = 'ready';
   private stateT = 0;
@@ -132,16 +140,27 @@ export class GameEngine {
 
   // ---------- Public API ----------
 
-  startCampaign() {
+  startCampaign({ index = 0, score = 0, lives = START_LIVES, big = false }: Partial<StageStart> = {}) {
     sfx.unlock();
-    this.lives = START_LIVES;
-    this.score = 0;
-    this.p.big = false;
-    this.loadLevel(0);
+    this.lives = lives;
+    this.score = score;
+    this.p.big = big;
+    this.loadLevel(index);
     this.playLevelMusic();
     this.setState('playing');
     this.last = performance.now();
     if (!this.rafId) this.rafId = requestAnimationFrame(this.frame);
+  }
+
+  retry() {
+    // Restore just the points earned before this stage, not repeatable pickups.
+    this.startCampaign({ index: this.levelIndex, score: this.startScore });
+  }
+
+  nextStage() {
+    if (this.state !== 'levelclear') return;
+    if (this.next) this.startCampaign(this.next);
+    else this.setState('won');
   }
 
   togglePause() {
@@ -162,7 +181,8 @@ export class GameEngine {
   }
 
   private playLevelMusic() {
-    startMusic(this.level.decorSeed, 110 + this.levelIndex * 10);
+    const { decorSeed, world, stage, castle } = this.level;
+    startMusic(decorSeed, 104 + world * 5 + stage * 3, castle);
   }
 
   dispose() {
@@ -176,6 +196,10 @@ export class GameEngine {
   private loadLevel(i: number) {
     this.levelIndex = i;
     const L = this.level = buildLevel(i);
+    this.startScore = this.score;
+    this.next = null;
+    this.keeper = newKeeper(L);
+    this.battleStarted = false;
     this.timeLeft = L.timeLimit;
     this.coinCount = 0;
     this.activeCp = -1;
@@ -186,11 +210,11 @@ export class GameEngine {
     this.platTime = 0;
     this.shake = 0;
     this.puffs = [];
-    this.message = '';
-    this.messageT = 0;
+    this.message = L.castle ? 'Stomp the keeper to open the gate!' : '';
+    this.messageT = this.message ? 2.6 : 0;
     const rnd = mulberry32(L.decorSeed);
     this.plats = L.platforms.map(def => ({
-      def, x: def.x, dx: 0, baseX: def.x, w: def.w, h: def.h, top: def.y, used: false, bump: 0,
+      def, x: def.x, dx: 0, dy: 0, w: def.w, h: def.h, top: def.y, used: false, bump: 0,
     }));
     this.enemies = L.enemies.map(def => ({
       def, x: def.x, y: def.y, dir: rnd() < .5 ? -1 : 1, alive: true, deadT: 0, phase: rnd() * Math.PI * 2,
@@ -224,6 +248,7 @@ export class GameEngine {
     this.p.invuln = 2.5;
     if (this.timeLeft <= 0) this.timeLeft = L.timeLimit;
     this.p.big = false;
+    if (this.keeper?.hp) this.battleStarted = false;
     this.setState('playing');
   }
 
@@ -298,6 +323,74 @@ export class GameEngine {
     this.setState('flagslide');
   }
 
+  private enterGate() {
+    const p = this.p;
+    this.slideFrom = p.y;
+    p.vx = p.vy = 0;
+    p.grounded = true;
+    p.facing = 1;
+    this.stateT = GATE_TIME;
+    this.burst(this.goalX, this.level.goal.y + 1.2, 0xffdf34, 20);
+    sfx.powerup();
+    this.setState('entering');
+  }
+
+  private castleContacts(dt: number, previousY: number, height: number) {
+    const p = this.p;
+    const level = this.level;
+    if (p.y < LAVA) {
+      this.hurt('Into the lava!', true);
+      return;
+    }
+    for (const x of level.vents) {
+      if (Math.abs(x - p.x) > .53 || p.invuln > 0) continue;
+      const fire = fireAt(x, this.platTime, level.world);
+      if (fire.y > LAVA - .16 && p.y < fire.y + .33 && p.y + height > fire.y - .29) {
+        this.hurt('Fireball!');
+        return;
+      }
+    }
+
+    const boss = this.keeper;
+    if (!boss) return;
+    patrol(boss, level, dt);
+    if (!boss.hp) return;
+    if (p.x >= this.goalX - 10 && !this.battleStarted) {
+      this.battleStarted = true;
+      this.flash('Stomp the crown!');
+    }
+    if (p.x > this.goalX - .65) {
+      p.x = this.goalX - .65;
+      p.vx = 0;
+    }
+    const crown = boss.y + KEEPER_HEIGHT;
+    if (boss.stunned > 0 || Math.abs(p.x - boss.x) >= .89 || p.y > crown || p.y + height <= boss.y) return;
+    if (p.vy < 0 && previousY >= crown - .38) {
+      p.y = crown;
+      p.vy = JUMP_V * .85;
+      p.gp = null;
+      p.grounded = false;
+      p.airJumps = 1;
+      boss.hp--;
+      boss.stunned = STUN_TIME;
+      this.score += 300;
+      this.shake = .22;
+      this.burst(boss.x, crown, 0xfbc631, 12, 6);
+      if (boss.hp) {
+        this.flash('+300');
+        sfx.stomp(boss.maxHp - boss.hp);
+      } else {
+        boss.falling = .6;
+        this.score += 1000;
+        this.flash('Gate open! +1,000');
+        this.burst(this.goalX, level.goal.y + 1, 0x7ffaff, 18);
+        sfx.checkpoint();
+      }
+    } else if (p.invuln <= 0) {
+      this.hurt('Caught by the keeper!');
+    }
+  }
+
   private hurt(msg: string, fatal = false) {
     if (!fatal && this.p.big) {
       // A grown Pip shrinks instead of dying
@@ -322,6 +415,11 @@ export class GameEngine {
   private levelClear() {
     this.bonus = Math.max(0, Math.round(this.timeLeft)) * 20;
     this.score += this.bonus;
+    this.next = this.levelIndex + 1 < LEVEL_COUNT ? {
+      index: this.levelIndex + 1, score: this.score,
+      lives: this.level.castle ? START_LIVES : this.lives, big: this.p.big,
+    } : null;
+    stopMusic();
     this.stateT = 3.5;
     const cols = [0xffd34a, 0xff8fb1, 0x7be3ff, 0x5be38a];
     for (let i = 0; i < 4; i++) this.burst(this.p.x + (i - 1.5), this.p.y + 3, cols[i], 12, 10);
@@ -339,6 +437,7 @@ export class GameEngine {
     if (dt) this.update(dt);
     this.view.draw({
       p: this.p, plats: this.plats, enemies: this.enemies, coins: this.coins, puffs: this.puffs,
+      keeper: this.keeper, platTime: this.platTime,
       activeCp: this.activeCp, state: this.state, stateT: this.stateT, clock: this.clock,
       stride: this.stride, shake: this.shake,
     }, dt);
@@ -378,18 +477,17 @@ export class GameEngine {
         if (this.stateT <= 0) this.levelClear();
         break;
       }
+      case 'entering': {
+        this.stateT -= dt;
+        const t = 1 - Math.max(0, this.stateT) / GATE_TIME;
+        this.p.x = this.goalX - .37 * (1 - t);
+        this.p.y = this.slideFrom + (this.level.goal.y - this.slideFrom) * Math.min(1, t * 2);
+        if (this.stateT <= 0) this.levelClear();
+        break;
+      }
       case 'levelclear': {
         this.stateT -= dt;
-        if (this.stateT <= 0) {
-          if (this.levelIndex + 1 < LEVEL_COUNT) {
-            this.loadLevel(this.levelIndex + 1);
-            this.playLevelMusic();
-            this.setState('playing');
-          } else {
-            stopMusic();
-            this.setState('won');
-          }
-        }
+        if (this.stateT <= 0) this.nextStage();
         break;
       }
     }
@@ -420,13 +518,19 @@ export class GameEngine {
     // Moving platforms sway; a rider is carried along by the platform's delta
     for (const pl of this.plats) {
       if (pl.bump > 0) pl.bump = Math.max(0, pl.bump - dt * 4.8);
-      if (pl.def.moveX) {
-        const nx = pl.baseX + pl.def.moveX * Math.sin(this.platTime * (pl.def.speed ?? 1) + (pl.def.phase ?? 0));
-        pl.dx = nx - pl.x;
-        pl.x = nx;
+      const d = pl.def;
+      if (d.moveX || d.moveY) {
+        const wave = Math.sin(this.platTime * (d.speed ?? 1) + (d.phase ?? 0));
+        pl.dx = d.x + (d.moveX ?? 0) * wave - pl.x;
+        pl.dy = d.y + (d.moveY ?? 0) * wave - pl.top;
+        pl.x += pl.dx;
+        pl.top += pl.dy;
       }
     }
-    if (p.grounded && p.gp) p.x += p.gp.dx;
+    if (p.grounded && p.gp) {
+      p.x += p.gp.dx;
+      p.y += p.gp.dy;
+    }
 
     // Horizontal control
     const ax = inp.axis();
@@ -499,7 +603,7 @@ export class GameEngine {
         if (p.x + HW <= left + 0.02 || p.x - HW >= right - 0.02) continue;
         const top = pl.top;
         const bot = top - pl.h;
-        if (p.vy <= 0 && prevY >= top - 0.05 && p.y <= top) {
+        if (p.vy * dt <= pl.dy && prevY >= top - pl.dy - 0.05 && p.y <= top) {
           p.y = top;
           p.vy = 0;
           p.grounded = true;
@@ -508,12 +612,17 @@ export class GameEngine {
           this.multiplier = 1;
           if (impact < -8) this.burst(p.x, top, 0xf5e6c8, 6, 4);
           break;
-        } else if (p.vy > 0 && prevY + PH <= bot + 0.02 && p.y + PH > bot) {
+        } else if (p.vy * dt > pl.dy && prevY + PH <= bot - pl.dy + 0.02 && p.y + PH > bot) {
           p.y = bot - PH;
           p.vy = 0;
           if (pl.def.block && !pl.used) this.hitBlock(pl);
         }
       }
+    }
+
+    if (this.level.castle || this.level.vents.length) {
+      this.castleContacts(dt, feetBefore, PH);
+      if (this.state !== 'playing') return;
     }
 
     // Spikes
@@ -591,7 +700,8 @@ export class GameEngine {
 
     // Goal and falling out of the world
     if (p.x + HW >= this.goalX - 0.07 && p.y >= this.level.goal.y - .03) {
-      this.startFlagSlide();
+      if (this.level.castle) this.enterGate();
+      else this.startFlagSlide();
       return;
     }
     if (p.y < VOID_Y) {
@@ -615,20 +725,17 @@ export class GameEngine {
     const L = this.level;
     return {
       state: this.state,
-      level: this.levelIndex + 1,
-      levelCount: LEVEL_COUNT,
-      levelName: L.name,
-      subtitle: L.subtitle,
+      index: this.levelIndex,
       score: this.score,
       lives: Math.max(0, this.lives),
       coins: this.coinCount,
       totalCoins: L.coins.length,
       time: Math.ceil(this.timeLeft),
-      multiplier: this.multiplier,
       bonus: this.bonus,
       progress: clamp((this.p.x - L.spawn.x) / (this.goalX - L.spawn.x - .37), 0, 1),
-      message: this.message,
-      accent: '#' + L.accent.toString(16).padStart(6, '0'),
+      message: this.keeper?.hp && this.p.x >= this.goalX - .7 && this.state === 'playing'
+        ? 'Locked! Stomp the crown!' : this.message,
+      next: this.next,
     };
   }
 }

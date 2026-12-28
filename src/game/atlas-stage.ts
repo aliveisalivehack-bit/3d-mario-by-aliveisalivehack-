@@ -1,5 +1,6 @@
 import frames from '../art/poses.webp'
-import { garden, skies, terrainImage } from './images'
+import { flowers, garden, terrainImage } from './images'
+import { GATE_TIME } from './fortress'
 import { mulberry32, type LevelDef } from './levels'
 import type { Frame, Painter, Viewport } from './view'
 
@@ -22,16 +23,16 @@ export class AtlasStage implements Painter {
   private size = 1
 
   constructor(canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext('2d', { alpha: false })!
+    this.ctx = canvas.getContext('2d')!
   }
 
   load(level: LevelDef) {
     this.level = level
-    this.surface = terrainImage(level.index)
+    this.surface = level.castle ? garden : terrainImage(level.world - 1)
     const rnd = mulberry32(level.decorSeed)
     this.plants = []
     for (const p of level.platforms) {
-      if (p.moveX || p.block) continue
+      if (level.castle || p.moveX || p.moveY || p.block) continue
       for (let dx = -p.w / 2 + .55; dx < p.w / 2 - .23; dx += 3.6 + rnd() * 3.6) {
         this.plants.push({ x: p.x + dx, y: p.y + .06, size: .65 + rnd() * .64 })
       }
@@ -121,19 +122,17 @@ export class AtlasStage implements Painter {
   }
 
   draw(f: Frame, view: Viewport, dt: number) {
-    const { width, height, sky, x, y } = view
+    const { width, height, x, y } = view
     const { p, clock, state } = f
     const c = this.ctx
-    const image = skies[this.level.index]
-    if (!image.complete || !atlas.complete || !garden.complete) return
+    if (!atlas.complete || !garden.complete) return
     const sx = c.canvas.width / width, sy = c.canvas.height / height
     const visible = (cx: number, w = 1.6) => Math.abs(cx - x) < width * .5 + w
     c.resetTransform()
-    c.drawImage(image, sky.left * image.width, (1 - sky.bottom - sky.height) * image.height,
-      sky.width * image.width, sky.height * image.height, 0, 0, c.canvas.width, c.canvas.height)
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height)
     c.setTransform(sx, 0, 0, sy, (width / 2 - x) * sx, (height / 2 + y) * sy)
     this.plants.forEach(plant => {
-      if (visible(plant.x)) this.sprite(tile.flowers + this.level.index, plant.x, plant.y + .32 * plant.size, 1.16 * plant.size)
+      if (visible(plant.x)) this.sprite(tile.flowers + flowers[this.level.world - 1], plant.x, plant.y + .32 * plant.size, 1.16 * plant.size)
     })
     let ground = -Infinity
     f.plats.forEach((pl, i) => {
@@ -144,14 +143,14 @@ export class AtlasStage implements Painter {
       if (data.block) {
         const face = pl.used ? tile.spent : data.item === 'grow' ? tile.grow : tile.bonus
         this.sprite(face, x, top - .49 + .16 * Math.sin(Math.PI * pl.bump), 1.16)
-      } else if (data.moveX) this.sprite(tile.mover, x, top - .5, w * 1.04, 3.12)
-      else this.ground(x, top, w)
+      } else if (data.moveX || data.moveY) this.sprite(tile.mover, x, top - .5, w * 1.04, 3.12)
+      else if (!this.level.castle) this.ground(x, top, w)
     })
     this.sprite(tile.arrow, 1.1, 1.55, 1.25)
     this.level.checkpoints.forEach((pt, i) => {
       if (visible(pt.x)) this.sprite(i <= f.activeCp ? tile.checkpoint : tile.flag, pt.x, pt.y + .93, 2.1)
     })
-    if (visible(this.level.goal.x)) this.finish(f)
+    if (!this.level.castle && visible(this.level.goal.x)) this.finish(f)
     this.level.spikes.forEach(pt => { if (visible(pt.x)) this.sprite(tile.spikes, pt.x, pt.y + .35, 1.15) })
     f.coins.forEach((coin, i) => {
       const pt = this.level.coins[i]
@@ -175,7 +174,8 @@ export class AtlasStage implements Painter {
     })
     this.size += ((p.big ? 1.54 : 1) - this.size) * (1 - Math.exp(-dt * 20))
     if (p.y - ground < 5) this.glow(p.x, ground, .96 * this.size, .15, '#291029a8')
-    if (p.invuln <= 0 || Math.floor(clock * 13) % 3 !== 0) {
+    const entered = this.level.castle && (state === 'levelclear' || state === 'won')
+    if (!entered && (p.invuln <= 0 || Math.floor(clock * 13) % 3 !== 0)) {
       const dying = state === 'dying' ? 1 - f.stateT / 1.4 : 0
       let index = tile.idle + cycle(clock * 3.8, 8)
       if (dying || (clock + 1) % 3.75 < .105) index = tile.blink
@@ -186,6 +186,7 @@ export class AtlasStage implements Painter {
       c.translate(p.x, -p.y - .66 * Math.sin(dying * Math.PI))
       c.rotate(-dying * Math.PI * 2)
       c.scale(this.size * p.facing, this.size)
+      if (state === 'entering') c.scale(f.stateT / GATE_TIME, f.stateT / GATE_TIME)
       this.sprite(index, 0, .57, 1.5)
       c.restore()
     }

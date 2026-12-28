@@ -50,6 +50,17 @@ img { -webkit-user-drag: none; }
   transform: translate(calc(-1% * var(--mx)), calc(-1.2% * var(--my)));
   transition: transform 1.2s ease-out;
 }
+.sky-castle {
+  position: absolute;
+  pointer-events: none;
+  width: min(14.9vw, 27dvh);
+  left: 1.7%;
+  top: 48%;
+  transform: translate(calc(-3% * var(--mx)), calc(-3% * var(--my)));
+  transition: transform .95s ease-out;
+  filter: drop-shadow(0 6px 10px #4f5f9140);
+}
+.sky-castle img { opacity: .93; animation: island-drift 6s ease-in-out infinite; }
 .flight {
   pointer-events: none;
   position: absolute;
@@ -135,15 +146,15 @@ img { -webkit-user-drag: none; }
 
 .title-menu {
   position: absolute;
-  width: min(51vw, 93dvh);
-  left: 29%;
-  top: 48.5%;
+  width: min(49.4vw, 90dvh);
+  left: 29.6%;
+  top: 49.2%;
   translate: -50% -50%;
 }
 .title-menu h1 {
   width: 100%;
   aspect-ratio: 3.42;
-  margin-bottom: min(6dvh, 3.9vw);
+  margin-bottom: min(5.7dvh, 3.8vw);
   rotate: -4deg;
   animation: title-enter .52s cubic-bezier(.16,.79,.27,1.32);
 }
@@ -158,9 +169,9 @@ img { -webkit-user-drag: none; }
   flex-direction: column;
   align-items: center;
   gap: calc(.079 * var(--btn));
-  animation: rise .46s .08s backwards;
+  animation: menu-rise .4s ease-out;
 }
-.action, .round-button {
+.action, .round-button, .island-label, .course-button {
   --edge: #7fcbff;
   --face: var(--white-face);
   --rim: #fff;
@@ -194,6 +205,7 @@ img { -webkit-user-drag: none; }
   text-shadow: 0 .07em white;
 }
 .action.secondary svg { width: 1.2em; height: 1.2em; }
+.title-menu .action.secondary { width: calc(.86 * var(--btn)); }
 .action.primary {
   width: var(--btn);
   height: calc(.273 * var(--btn));
@@ -204,6 +216,7 @@ img { -webkit-user-drag: none; }
   --depth: .215em;
   color: white;
   text-transform: uppercase;
+  white-space: nowrap;
   letter-spacing: .02em;
   gap: .27em;
 }
@@ -230,6 +243,7 @@ img { -webkit-user-drag: none; }
   width: .91em;
   height: .91em;
 }
+.returning .primary { font-size: calc(.114 * var(--btn)); }
 .tools {
   position: absolute;
   top: var(--ui-top);
@@ -383,6 +397,8 @@ img { -webkit-user-drag: none; }
 .game-dialog .close { position: absolute; top: 15px; right: 15px; }
 .game-dialog .action { margin: 1.1rem auto 0; }
 .game-dialog .primary { margin-top: 1.5rem; font-size: calc(.122 * var(--btn)); }
+.castle-clear { display: flex; align-items: center; justify-content: center; gap: .5em; font-size: 1.35rem; }
+.castle-clear svg { color: #ffc322; filter: drop-shadow(0 2px #b44400); }
 .game-dialog button:focus-visible { outline: 3px solid #2392f9; }
 .result { font-size: clamp(26px, 7vw, 35px); color: #f79c00; margin-top: .35em; text-shadow: 0 .065em #914300; }
 .instructions { margin: 1rem auto; display: grid; gap: .55rem; text-align: left; font-size: clamp(17px, 4vw, 21px); }
@@ -406,6 +422,8 @@ kbd { display: inline-grid; place-items: center; vertical-align: middle; font-fa
 }
 .tips li:nth-child(2)::before { background-position: 0 42.1053%; }
 .tips li:nth-child(3)::before { background-position: 14.2857% 63.1579%; scale: .81; }
+.tips .keeper-tip::before { display: none; }
+.keeper-tip img { width: 3em; height: 3em; object-fit: contain; }
 .next-world { background: #bfddff; width: 80%; border-radius: 20px; margin: 1.5em auto 0; overflow: hidden; }
 .next-world::after { content: ''; display: block; background: var(--gold-face); height: 10px; transform-origin: left; animation: next 3.5s linear; }
 
@@ -416,18 +434,20 @@ kbd { display: inline-grid; place-items: center; vertical-align: middle; font-fa
 }
 @media (max-aspect-ratio: 5/4) {
   .title-screen { --pip-size: 42.5vw; --btn: clamp(195px, 28vw, 360px); --pip-y: 46%; }
-  .title-menu { width: 51vw; left: 28%; }
+  .title-menu { width: 50vw; left: 29%; }
+  .sky-castle { width: 15vw; top: 54%; left: .25vw; }
   .token-0 { top: 65%; }
   .skylands { object-position: 67% 70%; }
 }
 @media (max-aspect-ratio: 1/1) {
-  .title-screen { --btn: min(65vw, 31dvh); --pip-size: min(72vw, 37dvh); --pip-x: 52%; --pip-y: 46.5%; }
+  .title-screen { --btn: min(63vw, 30dvh); --pip-size: min(70vw, 33dvh); --pip-x: 52%; --pip-y: 44.7%; }
   .title-menu { width: 100%; top: 0; bottom: 0; left: 0; translate: none; pointer-events: none; }
   .title-menu h1 { width: min(91vw, 57dvh); position: absolute; top: 17.5%; translate: 0 -50%; margin: 0; }
-  .title-menu .actions { position: absolute; top: 79%; translate: 0 -50%; pointer-events: auto; }
+  .title-menu .actions { position: absolute; top: 78.5%; translate: 0 -50%; pointer-events: auto; }
   .skylands { object-position: 76% 60%; }
+  .sky-castle { left: .8%; top: 57%; width: 20vw; }
   .landing { display: none; }
-  .token-0 { left: calc(var(--pip-x) - var(--pip-size) * .54); top: 54%; width: min(13vw, 7dvh); }
+  .token-0 { left: calc(var(--pip-x) - var(--pip-size) * .54); top: 51%; width: min(13vw, 7dvh); }
   .token-1 { left: calc(var(--pip-x) + var(--pip-size) * .42); top: 33%; width: min(10vw, 5.4dvh); }
   .token-2 { left: calc(var(--pip-x) + var(--pip-size) * .45); top: 57%; width: min(8vw, 4dvh); }
   .glint { width: 4vw; }
@@ -444,9 +464,10 @@ kbd { display: inline-grid; place-items: center; vertical-align: middle; font-fa
 @media (max-width: 520px) {
   .hud, .in-game { --ui-top: max(env(safe-area-inset-top), 16px); --ui-right: max(env(safe-area-inset-right), 12px); }
   .coin-count { position: absolute; top: 2em; left: 0; }
-  .title-screen { --pip-size: min(68vw, 36dvh); --pip-y: 44%; }
+  .event { top: calc(var(--ui-top) + 4.8em); font-size: .95em; }
+  .title-screen { --pip-size: min(68vw, 33dvh); --pip-y: 43%; }
   .title-menu h1 { top: 17.6%; }
-  .title-menu .actions { top: 76.5%; }
+  .title-menu .actions { top: 77%; }
 }
 @media (max-width: 366px) {
   .hud { --size: 18px; }
@@ -455,16 +476,18 @@ kbd { display: inline-grid; place-items: center; vertical-align: middle; font-fa
 @media (max-height: 715px) and (orientation: portrait) {
   .game { --circle: clamp(34px, 6.5dvh, 43px); --tools-pad: 11px; }
   .title-menu h1 { width: min(90vw, 51dvh); top: 19.5%; }
-  .title-screen { --pip-y: 47%; --pip-size: 34dvh; }
-  .title-menu .actions { top: 79%; }
+  .title-screen { --pip-y: 45%; --pip-size: 31dvh; }
+  .title-menu .actions { top: 78%; }
+  .title-menu .secondary { min-height: 39px; }
 }
 @media (max-height: 570px) and (orientation: landscape) {
   .game-dialog { --btn: 182px; padding: 1.15rem; }
   .game-dialog h2 { font-size: 30px; }
   .result { font-size: 24px; }
-  .title-screen { --btn: min(34vw, 48dvh); --pip-size: min(44vw, 64dvh); --pip-y: 46%; }
+  .title-screen { --btn: min(31vw, 46dvh); --pip-size: min(44vw, 64dvh); --pip-y: 46%; }
   .game { --circle: clamp(34px, 10dvh, 48px); }
   .title-menu { top: 49%; }
+  .sky-castle { top: 49%; }
   .title-menu h1 { margin-bottom: 5dvh; }
   .token-1 { top: 26%; }
 }
@@ -473,15 +496,19 @@ kbd { display: inline-grid; place-items: center; vertical-align: middle; font-fa
   .guide-content { display: grid; grid-template-columns: 4fr 6fr; align-items: center; gap: 1.1rem; }
   .guide-content .tips, .guide-content .instructions { margin: 0; width: 100%; }
   .guide-content .instructions { font-size: 16px; }
-  .tips li { margin: .27em 0; }
+  .tips li { margin: .27em 0; line-height: 1.14; }
+  .tips li::before { flex-basis: 2.6em; }
+  .keeper-tip img { width: 2.6em; height: 2.6em; }
   .guide-content + .primary { margin-top: .3rem; }
+  .game-dialog .action { margin-top: .78rem; }
 }
 @media (max-height: 650px) and (max-width: 539px) {
   .game-dialog { --btn: min(62vw, 190px); --circle: 34px; padding: 1.15rem .9rem 1.5rem; }
   .game-dialog h2 { font-size: 28px; }
   .instructions { margin: .7rem 0; gap: .35rem; }
-  .tips li { margin: .4em 0; }
-  .tips li::before { flex-basis: 2.7em; }
+  .tips li { margin: .32em 0; line-height: 1.2; }
+  .tips li::before { flex-basis: 2.5em; }
+  .keeper-tip img { width: 2.5em; height: 2.5em; }
   .guide-content + .primary { margin-top: .85rem; }
 }
 
@@ -494,7 +521,9 @@ kbd { display: inline-grid; place-items: center; vertical-align: middle; font-fa
 @keyframes twinkle { 0%, 100% { transform: scale(.35) rotate(-15deg); opacity: .35; } 45% { transform: scale(1.15) rotate(10deg); opacity: 1; } }
 @keyframes title-enter { from { transform: scale(.8) rotate(-4deg); opacity: .25; } }
 @keyframes rise { from { opacity: 0; transform: translateY(.8rem) scale(.97); } }
+@keyframes menu-rise { from { transform: translateY(7%) scale(.94); } }
 @keyframes next { from { transform: scaleX(0); } }
+@keyframes island-drift { 0%, 100% { transform: translateY(-1.6%); } 50% { transform: translateY(1.6%); } }
 @keyframes chime { 0% { opacity: .4; scale: .86; } 18% { opacity: 1; scale: 1.1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(-.4em); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
