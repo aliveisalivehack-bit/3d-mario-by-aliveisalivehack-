@@ -1,0 +1,109 @@
+name: Convert ZIP to APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_url:
+        description: Direct HTTPS download URL of your web project ZIP
+        required: true
+        type: string
+      app_name:
+        description: Android app name
+        required: true
+        default: MyGame
+        type: string
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download and extract ZIP
+        env:
+          ZIP_URL: ${{ inputs.zip_url }}
+        run: |
+          curl --fail --location --proto '=https' --tlsv1.2 "$ZIP_URL" -o project.zip
+          mkdir project
+          unzip -q project.zip -d project
+
+      - name: Detect project
+        run: |
+          PACKAGE=$(find project -name package.json -not -path '*/node_modules/*' -print -quit)
+          if [ -z "$PACKAGE" ]; then
+            echo "No package.json found. This first version requires a Node.js web project."
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$PACKAGE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Install project dependencies
+        run: |
+          cd "$PROJECT_DIR"
+          npm install
+
+      - name: Build web project
+        run: |
+          cd "$PROJECT_DIR"
+          npm run build
+
+      - name: Detect web output
+        run: |
+          cd "$PROJECT_DIR"
+          if [ -f dist/index.html ]; then
+            WEB_DIR=dist
+          elif [ -f build/index.html ]; then
+            WEB_DIR=build
+          elif [ -f www/index.html ]; then
+            WEB_DIR=www
+          else
+            echo "Could not find a supported web build folder."
+            exit 1
+          fi
+          echo "WEB_DIR=$WEB_DIR" >> "$GITHUB_ENV"
+
+      - name: Configure Capacitor
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          WEB_DIR: ${{ env.WEB_DIR }}
+        run: |
+          SLUG=$(printf "%s" "$APP_NAME" | tr "[:upper:]" "[:lower:]" | sed "s/[^a-z0-9]/-/g" | sed "s/^-*//;s/-*$//" | tr "-" "_")
+          [ -n "$SLUG" ] || SLUG=mygame
+          export APP_ID="com.web2apk.$SLUG"
+          cd "$PROJECT_DIR"
+          npm install @capacitor/core @capacitor/android
+          npm install --save-dev @capacitor/cli
+          node -e 'const fs=require("fs"); fs.writeFileSync("capacitor.config.json",JSON.stringify({appId:process.env.APP_ID,appName:process.env.APP_NAME,webDir:process.env.WEB_DIR},null,2))'
+
+      - name: Add Android platform
+
+        run: |
+          cd "$PROJECT_DIR"
+          npx cap add android
+          npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR/android"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: converted-android-apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
