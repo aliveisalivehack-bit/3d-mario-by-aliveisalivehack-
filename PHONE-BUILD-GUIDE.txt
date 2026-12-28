@@ -1,0 +1,24 @@
+3D MARIO BROWSER GAME - PHONE APK BUILD
+
+1. Extract this ZIP on your phone.
+2. Create a new GitHub repository, for example: 3d-mario-apk
+3. In Termux, go to the extracted project folder. Example:
+   cd ~/storage/downloads/3d-mario-apk-project
+   (Adjust the path if you extracted it elsewhere.)
+4. Install Git and GitHub CLI if needed:
+   pkg update && pkg install git gh -y
+5. Sign in:
+   gh auth login
+   Choose GitHub.com, HTTPS, and login with a web browser.
+6. Initialize and push (replace USERNAME with your GitHub username):
+   git init
+   git add .
+   git commit -m "Add 3D Mario Android project"
+   git branch -M main
+   git remote add origin https://github.com/USERNAME/3d-mario-apk.git
+   git push -u origin main
+7. On GitHub, open the repository > Actions > Build Android APK > Run workflow.
+8. When complete, open the workflow run and download artifact 3d-mario-debug-apk.
+9. Extract the artifact ZIP and install app-debug.apk.
+
+This creates a debug APK for testing, not a Play Store release.
